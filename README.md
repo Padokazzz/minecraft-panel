@@ -1,241 +1,164 @@
-# 🎮 Painel Minecraft - Server Management Dashboard
+# Painel Minecraft Bedrock
 
-Uma aplicação web moderna para gerenciamento de servidores Minecraft através de uma interface intuitiva e segura.
+Acompanhe o servidor Bedrock e a VPS pelo navegador. Durante uma atualização, o Minecraft pode ficar offline enquanto os gráficos da máquina e o registro da instalação continuam disponíveis por SSH.
 
-## 📋 Visão Geral
+![Visão geral do Bedrock com jogadores conectados, uso de CPU, memória, disco e swap e gráficos de rede](docs/images/visao-geral.png)
 
-Este projeto é um painel de administração completo que permite gerenciar servidores Minecraft remotamente via SSH, com autenticação segura, monitoramento em tempo real e interface moderna construída com as melhores práticas de desenvolvimento.
+*As imagens deste guia usam os componentes do painel com dados fictícios. O tema acompanha o navegador por padrão e pode ser alterado em Aparência.*
 
-## ✨ Funcionalidades
+[Instalação local](#instalação-local) · [Preparação da VPS](#preparação-da-vps) · [Atualizações](#atualizações) · [API](#api)
 
-### 🔐 **Segurança**
-- Autenticação JWT com cookies httpOnly
-- Rate limiting para proteção contra ataques
-- Configuração segura de variáveis de ambiente
-- Validação de inputs com Zod
+## Como interpretar o painel
 
-### 🖥️ **Gerenciamento de Servidor**
-- Conexão SSH segura com VPS
-- Comandos remotos para controle do servidor Minecraft
-- Monitoramento de status em tempo real
-- Sistema de logs estruturados
+| Sinal | O que ele informa |
+| --- | --- |
+| Minecraft | O painel verifica o processo `bedrock_server` e consulta a sessão `screen` para listar jogadores. O status chega por WebSocket a cada 5 segundos. |
+| VPS | A API coleta métricas por SSH a cada 10 segundos, independentemente do jogo. Os gráficos mostram os últimos 10, 30 ou 60 minutos. |
+| Logs do Minecraft | A tela lê a saída recente da sessão `screen` a cada 5 segundos. A leitura pode parar quando a sessão encerra. |
+| Atualização | O painel consulta o progresso da tarefa gravado na VPS a cada 3 segundos enquanto ela está em execução. |
 
-### 🚀 **Performance**
-- Backend com Fastify (2x mais rápido que Express)
-- TypeScript para tipagem segura
-- Arquitetura modular e escalável
-- Hot reload em desenvolvimento
+**Minecraft offline com a VPS conectada** pode ser uma etapa normal da instalação. Consulte o registro da atualização. Se o SSH também cair, o painel deixa de receber medições e só consegue recuperar o estado da tarefa após a reconexão.
 
-## 🛠️ Stack Tecnológico
+O histórico de métricas fica na memória da API por até uma hora. A coleta continua com o navegador fechado, mas reiniciar a API apaga a série. CPU e tráfego precisam de duas amostras para mostrar a primeira leitura.
 
-### **Backend**
-- **[Fastify](https://www.fastify.io/)** - Framework web ultra-rápido
-- **[TypeScript](https://www.typescriptlang.org/)** - Tipagem estática
-- **[JWT](https://jwt.io/)** - Autenticação stateless
-- **[bcryptjs](https://www.npmjs.com/package/bcryptjs)** - Hash de senhas
-- **[node-ssh](https://www.npmjs.com/package/node-ssh)** - Cliente SSH
-- **[Winston](https://www.npmjs.com/package/winston)** - Logging estruturado
-- **[Zod](https://zod.dev/)** - Validação de schemas
+## Perfis de acesso
 
-### **Ferramentas**
-- **[tsx](https://tsx.is/)** - TypeScript executor com hot reload
-- **[Prisma](https://www.prisma.io/)** - ORM (configurado para uso futuro)
-- **ESLint** - Linting e qualidade de código
+| Ação | Administrador | Operador |
+| --- | :---: | :---: |
+| Consultar status, jogadores e métricas | Sim | Sim |
+| Ler, pausar a visualização e baixar logs | Sim | Sim |
+| Iniciar e acompanhar atualizações | Sim | Sim |
+| Enviar comandos e usar ações rápidas do terminal | Sim | Não |
 
-## 📁 Estrutura do Projeto
+### Logs do operador
 
-```
-painel-minecraft/
-├── backend/
-│   ├── src/
-│   │   ├── routes/          # Rotas da API
-│   │   ├── services/        # Lógica de negócio
-│   │   ├── middleware/      # Middlewares
-│   │   ├── utils/           # Utilitários
-│   │   └── types/           # Definições de tipos
-│   ├── package.json
-│   └── tsconfig.json
-├── .env.example            # Template de variáveis de ambiente
-├── .gitignore              # Arquivos ignorados pelo Git
-└── README.md               # Este arquivo
-```
+A aba **Logs** permite acompanhar a saída do jogo sem um campo de comando. A API também verifica a permissão de envio. **O operador ainda pode iniciar uma atualização**, o que pode interromper o jogo.
 
-## 🚀 Getting Started
+![Aba Logs do operador com opções para ver o registro original, pausar a leitura e baixar a saída](docs/images/logs.png)
 
-### **Pré-requisitos**
-- Node.js 18+
-- npm ou yarn
-- Chave SSH configurada para acesso ao servidor Minecraft
+### Terminal do administrador
 
-### **1. Clone o Repositório**
+O administrador pode digitar comandos e usar as ações rápidas **Jogadores**, **Salvar** e **Parar**.
+
+![Terminal em modo escuro com ações rápidas e campo de comando do administrador](docs/images/terminal.png)
+
+## Instalação local
+
+Use Node.js 22.13 ou superior, npm e Git. A interface usa Next.js 16, React 19 e Tailwind CSS. A API usa Fastify 5, TypeScript e `ssh2`. As contas são configuradas por variáveis de ambiente.
+
+### 1. Instale as dependências
+
 ```bash
-git clone https://github.com/seu-usuario/painel-minecraft.git
-cd painel-minecraft
+git clone https://github.com/Padokazzz/minecraft-panel.git
+cd minecraft-panel
+npm ci --prefix backend
+npm ci --prefix frontend
+cp -n .env.example .env
 ```
 
-### **2. Configure as Variáveis de Ambiente**
+### 2. Configure a API
+
+Edite o arquivo `.env` na raiz do projeto, criado a partir de [.env.example](.env.example). Gere um segredo para `JWT_SECRET` com `openssl rand -hex 32`.
+
+Para gerar o valor de `ADMIN_PASSWORD_HASH`, execute o bloco em **Bash**, na raiz. A senha fica oculta durante a digitação.
+
 ```bash
-cp .env.example .env
+read -r -s -p 'Senha do painel: ' SENHA
+printf '\n'
+printf '%s' "$SENHA" | node -e 'const senha = require("node:fs").readFileSync(0, "utf8"); console.log(require("./backend/node_modules/bcryptjs").hashSync(senha, 12))'
+unset SENHA
 ```
 
-Edite o arquivo `.env` com suas configurações:
-```env
-# Server Configuration
-NODE_ENV=development
-PORT=3000
+| Variáveis | Como preencher |
+| --- | --- |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD_HASH` | Nome do administrador e hash bcrypt completo, incluindo os caracteres `$`. |
+| `OPERATOR1_USERNAME`, `OPERATOR1_PASSWORD_HASH` | Conta opcional. Repita a geração do hash para cada senha. Use o prefixo `OPERATOR2_` para a segunda conta. |
+| `VPS_IP`, `SSH_USER` | Endereço da VPS e usuário SSH na porta 22. |
+| `SSH_KEY_PATH` | Caminho absoluto da chave privada na máquina que executa a API. A alternativa `SSH_KEY` recebe o conteúdo da chave e tem prioridade. |
+| `FRONTEND_URL` | Origem permitida pelo CORS. Use `http://localhost:3000` no desenvolvimento. |
+| `PANEL_HOST`, `PORT` | O exemplo limita a API à máquina local na porta 3001. |
 
-# JWT Configuration
-JWT_SECRET=sua-chave-secreta-aqui
-JWT_EXPIRES=86400
+Mantenha o `.env` e as chaves privadas fora do Git. Para testar com uma VPS real sem liberar comandos ou atualizações, defina **`PANEL_READ_ONLY=1`** no `.env` e `NEXT_PUBLIC_READ_ONLY=1` em `frontend/.env.local`. O bloqueio efetivo é feito pela API.
 
-# Admin User Configuration
-ADMIN_USERNAME=admin
-ADMIN_PASSWORD_HASH=hash-da-senha-aqui
+### 3. Inicie os dois serviços
 
-# SSH Configuration
-VPS_IP=ip-do-seu-servidor
-SSH_USER=usuario-ssh
-SSH_KEY_PATH=/caminho/para/sua/chave-ssh
-```
+No primeiro terminal, carregue explicitamente o arquivo da raiz.
 
-### **3. Instale as Dependências**
 ```bash
 cd backend
-npm install
+node --env-file=../.env --import tsx --watch src/app.ts
 ```
 
-### **4. Inicie o Servidor**
+No segundo terminal, partindo da raiz, inicie a interface.
+
 ```bash
+cd frontend
 npm run dev
 ```
 
-O servidor estará disponível em `http://localhost:3000`
+Abra [localhost:3000](http://localhost:3000). O endpoint [localhost:3001/health](http://localhost:3001/health) confirma que a API responde. Para verificar a conexão SSH, entre no painel e confira o indicador da VPS.
 
-## 📚 API Reference
+## Preparação da VPS
 
-### **Autenticação**
+A configuração atual pressupõe um servidor Bedrock já instalado em Linux. Antes de liberar atualizações, confira os seguintes itens.
+
+- O usuário `ubuntu` executa o jogo em `/home/ubuntu/minecraft` na sessão GNU Screen `minecraft`. O diretório contém `bedrock_server`, um `start.sh` executável e `.bedrock_version` com a versão instalada.
+- A coleta usa Python 3, `/proc` e `timeout`. O gerenciamento também usa Bash, `pgrep`, `flock`, `curl`, `tar` e `rclone`.
+- Instale o [gerenciador de atualizações](deploy/bedrock_manager.sh) em `/home/ubuntu/minecraft/bedrock_manager.sh`. Publicar a interface e a API não atualiza essa cópia. Confira `BEDROCK_MANAGER_PATH` e `BEDROCK_MANAGER_BASH_PATH`.
+- O usuário SSH precisa executar as operações previstas como `ubuntu` via `sudo -n`. Restrinja as permissões aos comandos necessários e proteja o script contra alterações pelo usuário de acesso.
+- Configure o destino `Drive:minecraft-backups` do `rclone` para o usuário que executa o script. **O script exclui arquivos com mais de 15 dias nesse destino.** Use uma pasta dedicada e verifique se consegue restaurar um backup.
+
+## Atualizações
+
+1. Copie o link HTTPS oficial do pacote Linux. O formato aceito é `https://www.minecraft.net/bedrockdedicatedserver/bin-linux/bedrock-server-X.X.X.X.zip`, com quatro números de versão e sem parâmetros.
+2. Inicie a atualização pelo painel. A resposta `202` confirma que a tarefa foi aceita. Acompanhe a saída até o resultado final.
+3. O gerenciador baixa e valida o pacote antes de parar o jogo. Acompanhe o backup, a instalação, a inicialização e a verificação da porta UDP. Se a inicialização falhar, o script tenta restaurar a versão anterior.
+4. Confirme o resultado, a versão e o retorno do jogo. É possível entrar em outro dispositivo e consultar a mesma tarefa.
+
+O estado da última tarefa fica em `.bedrock-panel/` no diretório pessoal do usuário SSH. A API mostra o trecho final da saída, até cerca de 64 KiB. Se receber `409`, já há uma atualização em andamento. Se receber `503` ao iniciar, consulte `GET /api/server/update` antes de tentar novamente. A tarefa pode ter começado mesmo sem confirmação.
+
+Consulte o [diagnóstico de atualização](DIAGNOSTICO-UPDATE.md) para investigar falhas.
+
+## API
+
+O login recebe `username` e `password`. Nas rotas HTTP protegidas, use o cookie de sessão ou `Authorization: Bearer <token>`. O painel usa o cookie para conectar o WebSocket.
+
+| Método | Caminho | Função |
+| --- | --- | --- |
+| GET | `/health` | Disponibilidade da API |
+| POST | `/api/auth/login`, `/api/auth/logout` | Abrir ou encerrar sessão |
+| GET | `/api/auth/verify` | Verificar sessão |
+| GET | `/api/server/status`, `/api/server/players` | Estado do jogo e jogadores |
+| WS | `/api/server/status/ws` | Receber status periódico |
+| GET | `/api/server/vps` | Consultar histórico de métricas |
+| GET | `/api/server/logs?lines=120` | Ler de 1 a 500 linhas, com padrão de 50 |
+| POST | `/api/server/command` | Enviar `{"command":"list"}` como administrador |
+| POST | `/api/server/update` | Iniciar instalação com o campo `updateUrl` |
+| GET | `/api/server/update` | Consultar a última tarefa |
+
+## Produção e testes
+
+Defina `FRONTEND_URL` com a origem HTTPS da interface. Antes do build, defina `NEXT_PUBLIC_API_URL` em `frontend/.env.local` com a origem HTTPS da API, sem `/api` nem barra final. Configure o proxy para aceitar WebSocket em `/api/server/status/ws`. A partir de outro dispositivo, `localhost` aponta para o próprio dispositivo.
+
+Execute cada serviço em um processo separado, a partir da raiz do projeto.
+
 ```bash
-# Login
-curl -X POST http://localhost:3000/api/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{"username": "admin", "password": "senha"}' \
-  -c cookies.txt
-
-# Verificar token
-curl http://localhost:3000/api/auth/verify \
-  -b cookies.txt
-
-# Logout
-curl -X POST http://localhost:3000/api/auth/logout \
-  -b cookies.txt
+(cd backend && npm run build && node --env-file=../.env dist/app.js)
 ```
 
-### **Gerenciamento de Servidor**
 ```bash
-# Status do servidor
-curl http://localhost:3000/api/server/status \
-  -b cookies.txt
-
-# Iniciar servidor Minecraft
-curl -X POST http://localhost:3000/api/server/start \
-  -b cookies.txt
-
-# Parar servidor Minecraft
-curl -X POST http://localhost:3000/api/server/stop \
-  -b cookies.txt
-
-# Reiniciar servidor Minecraft
-curl -X POST http://localhost:3000/api/server/restart \
-  -b cookies.txt
+(cd frontend && npm run build && npm start)
 ```
 
-## 🔧 Configuração Avançada
+Para verificar a API e os tipos da interface, execute na raiz.
 
-### **Segurança**
-- Todas as credenciais são armazenadas em variáveis de ambiente
-- Cookies configurados como httpOnly e secure em produção
-- Rate limiting configurado para prevenir ataques de força bruta
-- Validação rigorosa de todos os inputs
-
-### **Logging**
-O sistema utiliza Winston para logging estruturado:
-```javascript
-// Logs são salvos em backend/logs/
-// Níveis: error, warn, info, debug
-// Formato JSON para fácil análise
+```bash
+(cd backend && node --import tsx --test tests/*.test.ts)
+(cd frontend && npx tsc --noEmit --incremental false)
 ```
 
-### **SSH Configuration**
-A conexão SSH é estabelecida usando chaves privadas:
-```javascript
-// Configuração recomendada:
-// - Chaves Ed25519 ou RSA 4096+
-// - Sem senhas na chave (use ssh-agent)
-// - Usuário dedicado para operações Minecraft
-```
+Em Linux, use `bash deploy/test-update.sh "$PWD/deploy/bedrock_manager.sh"` para simular a atualização em diretórios temporários.
 
-## 🎯 Roadmap
+## Projeto
 
-### **Versão 1.0 (Atual)**
-- ✅ Autenticação segura
-- ✅ Comandos SSH básicos
-- ✅ API RESTful
-- ✅ Logging estruturado
-
-### **Versão 1.1 (Planejado)**
-- 🔄 Frontend React/Next.js
-- 🔄 WebSocket para atualizações em tempo real
-- 🔄 Sistema de backup automático
-- 🔄 Monitoramento de recursos (CPU, RAM, Disco)
-
-### **Versão 2.0 (Futuro)**
-- 📋 Multi-servidores
-- 📋 Sistema de permissões
-- 📋 Plugins marketplace
-- 📋 Analytics e métricas
-
-## 🤝 Contribuindo
-
-Contribuições são bem-vindas! Por favor:
-
-1. Fork o projeto
-2. Crie uma branch para sua feature (`git checkout -b feature/amazing-feature`)
-3. Commit suas mudanças (`git commit -m 'Add amazing feature'`)
-4. Push para a branch (`git push origin feature/amazing-feature`)
-5. Abra um Pull Request
-
-### **Guidelines**
-- Siga os padrões de código estabelecidos
-- Adicione testes para novas funcionalidades
-- Documente suas mudanças
-- Mantenha a compatibilidade com a API atual
-
-## 📝 Licença
-
-Este projeto está licenciado sob a Licença MIT - veja o arquivo [LICENSE](LICENSE) para detalhes.
-
-## 👨‍💻 Sobre o Desenvolvedor
-
-Olá! Sou um desenvolvedor apaixonado por criar soluções robustas e eficientes. Este projeto nasceu da necessidade de gerenciar servidores Minecraft de forma mais prática e segura, combinando modernas práticas de desenvolvimento com uma interface intuitiva.
-
-### **Princípios de Desenvolvimento**
-- **Segurança em Primeiro Lugar**: Cada linha de código é escrita com segurança em mente
-- **Performance**: Otimização contínua para garantir a melhor experiência
-- **Código Limpo**: Estrutura modular e documentação clara
-- **Aprendizado Contínuo**: Sempre atualizado com as melhores práticas do mercado
-
-### **Contato**
-- 📧 Email: [Padilhakawashakil@gmail.com]
-- 💼 LinkedIn: [https://www.linkedin.com/in/leonardo-padilha-kawashaki/]
-- 🐙 GitHub: [https://github.com/Padokazzz]
-
----
-
-## ⭐ Agradecimentos
-
-Agradeço a toda a comunidade open source que torna projetos como este possíveis, especialmente:
-- Equipe Fastify pelo framework incrível
-- Comunidade TypeScript pela tipagem segura
-- Todos os contribuidores das bibliotecas utilizadas
-
-**Built with ❤️ and lots of ☕**
+[Auditoria visual](AUDITORIA-VISUAL.md) · [Licença MIT](LICENSE) · [Leonardo Padilha](https://github.com/Padokazzz)
