@@ -1,36 +1,30 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Interface do painel Bedrock
 
-## Getting Started
+A interface usa Next.js 16, React 19, TypeScript e Tailwind CSS. Consulte o [guia de instalação](../README.md#instalação-local) para configurar a API, o acesso SSH e as contas.
 
-First, run the development server:
+![Visão geral do painel com métricas de demonstração](../docs/images/visao-geral.png)
+
+## Desenvolvimento
+
+Com a API em execução, rode os comandos na pasta `frontend`.
 
 ```bash
+npm ci
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Abra [localhost:3000](http://localhost:3000). Por padrão, o navegador procura a API no mesmo protocolo e host, na porta 3001.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Configuração
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Para usar outra origem, defina `NEXT_PUBLIC_API_URL` em `.env.local`, sem o sufixo `/api` e sem barra final. Reinicie o servidor de desenvolvimento após alterar o arquivo. Em produção, configure as variáveis públicas antes de executar `npm run build`.
 
-## Learn More
+Para uma prévia somente leitura, use `NEXT_PUBLIC_READ_ONLY=1` na interface e `PANEL_READ_ONLY=1` na API. A API é responsável por bloquear as operações de escrita. Nunca inclua segredos nas variáveis `NEXT_PUBLIC_*`.
 
-To learn more about Next.js, take a look at the following resources:
+## Verificação
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- `npx tsc --noEmit --incremental false` verifica os tipos.
+- `npm run build` gera a versão de produção.
+- `npm start` serve o último build.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Veja os [perfis de acesso](../README.md#perfis-de-acesso) para comparar as telas de administrador e operador.
