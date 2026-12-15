@@ -37,6 +37,14 @@ fastify.register(rateLimit, {
     timeWindow: '1 minute'
 });
 
+if (process.env.PANEL_READ_ONLY === '1') {
+    fastify.addHook('onRequest', async (request, reply) => {
+        if (request.method === 'POST' && request.url.startsWith('/api/server/')) {
+            return reply.code(403).send({ error: 'Prévia local somente para leitura' });
+        }
+    });
+}
+
 fastify.register(authRoutes, { prefix: '/api/auth' });
 fastify.register(serverRoutes, { prefix: '/api/server' });
 
@@ -53,7 +61,7 @@ const start = async () => {
         }
 
         const port = parseInt(process.env.PORT || '3001');
-        await fastify.listen({port, host: '0.0.0.0'});
+        await fastify.listen({port, host: process.env.PANEL_HOST || '0.0.0.0'});
 
         logger.info(`Server running on port ${port}`);
         logger.info(`CORS origin: ${frontendUrl}`);

@@ -1,64 +1,68 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { apiClient } from '@/lib/api';
+import { apiClient, type UpdateState } from '@/lib/api';
 import { toast } from 'sonner';
-import { RefreshCw, UploadCloud, CheckCircle, XCircle } from 'lucide-react';
+import { RefreshCw, ArrowUpCircle } from 'lucide-react';
 
-const updateStages = [
-  { label: 'Validando link', progress: 8 },
-  { label: 'Criando backup', progress: 22 },
-  { label: 'Enviando backup para a nuvem', progress: 38 },
-  { label: 'Parando servidor', progress: 52 },
-  { label: 'Baixando atualizacao', progress: 68 },
-  { label: 'Instalando arquivos', progress: 84 },
-  { label: 'Iniciando servidor', progress: 94 },
-];
+const labels = {
+  idle: 'Nenhum registro de atualização',
+  running: 'Atualização em andamento',
+  success: 'Script concluído. Confira se o servidor voltou a ficar online.',
+  error: 'Falha na atualização',
+  interrupted: 'Execução interrompida sem código de saída',
+};
 
 export function ServerUpdate() {
   const [updateUrl, setUpdateUrl] = useState('');
-  const [isUpdating, setIsUpdating] = useState(false);
-  const [updateProgress, setUpdateProgress] = useState(0);
-  const [updateStageIndex, setUpdateStageIndex] = useState(0);
-  const [updateStatus, setUpdateStatus] = useState<'idle' | 'running' | 'success' | 'error'>('idle');
+  const [sending, setSending] = useState(false);
+  const [job, setJob] = useState<UpdateState>();
+  const [warning, setWarning] = useState('');
+  const isUpdating = process.env.NEXT_PUBLIC_READ_ONLY === '1' || sending || !job || !!warning || job.status === 'running';
+
+  const lastStage = job?.output?.split('\n').reverse().find(line => /^\[\d{4}-/.test(line));
+
+  useEffect(() => {
+    if (sending) return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    async function poll() {
+      try {
+        const result = await apiClient.getUpdate();
+        if (!active) return;
+        setJob(result);
+        setWarning('');
+        timer = setTimeout(poll, result.status === 'running' ? 3000 : 15000);
+      } catch (error) {
+        if (!active) return;
+        setWarning(error instanceof Error ? error.message : 'Sem conexão');
+        timer = setTimeout(poll, 5000);
+      }
+    }
+    void poll();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [sending]);
 
   const handleUpdateSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-
-    const trimmedUrl = updateUrl.trim();
-
-    if (!trimmedUrl) {
-      toast.error('Cole o link da atualizacao');
-      return;
-    }
-
-    setIsUpdating(true);
-    setUpdateStatus('running');
-    setUpdateProgress(5);
-    setUpdateStageIndex(0);
-
+    if (isUpdating) return;
+    if (!updateUrl.trim()) return toast.error('Cole o link da atualização');
+    setSending(true);
     try {
-      const result = await apiClient.updateBedrock(trimmedUrl);
-
-      if (result.success) {
-        toast.success('Atualizacao concluida na VPS');
-        setUpdateStatus('success');
-        setUpdateProgress(100);
-        setUpdateStageIndex(updateStages.length - 1);
-        setUpdateUrl('');
-      } else {
-        setUpdateStatus('error');
-        toast.error(result.error || result.output || 'Falha ao iniciar atualizacao');
-      }
+      setJob(await apiClient.updateBedrock(updateUrl.trim()));
+      setUpdateUrl('');
+      toast.success('Solicitação aceita pela VPS');
     } catch (error) {
-      setUpdateStatus('error');
-      toast.error('Erro ao iniciar atualizacao');
-      console.error('Error starting bedrock update:', error);
+      setJob(undefined);
+      toast.error(error instanceof Error ? error.message : 'Início não confirmado');
     } finally {
-      setIsUpdating(false);
+      setSending(false);
     }
   };
 
@@ -66,82 +70,52 @@ export function ServerUpdate() {
     <Card>
       <CardHeader className="pb-3 sm:pb-4">
         <CardTitle className="flex items-center gap-2 text-base sm:text-lg">
-          <UploadCloud className="w-4 h-4 sm:w-5 sm:h-5" />
-          Atualizar Servidor
+          <ArrowUpCircle className="w-4 h-4 sm:w-5 sm:h-5" />
+          Atualização do Bedrock
         </CardTitle>
         <CardDescription className="text-xs sm:text-sm">
-          Cole o link .zip da atualizacao do Minecraft Bedrock
+          Cole o link oficial do ZIP do Bedrock para Linux com a versão no nome
         </CardDescription>
       </CardHeader>
       <CardContent>
         <form onSubmit={handleUpdateSubmit} className="space-y-3 sm:space-y-4">
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col sm:flex-row gap-2">
             <Input
+              aria-label="Link oficial do ZIP do Bedrock"
               value={updateUrl}
               onChange={(event) => setUpdateUrl(event.target.value)}
-              placeholder="https://minecraft.net/bedrock-server/bedrock-server-linux.zip"
+              placeholder="https://www.minecraft.net/…/bedrock-server.zip"
               disabled={isUpdating}
-              className="h-11 text-sm"
+              className="h-11 min-w-0 text-sm"
             />
             <Button 
               type="submit" 
               disabled={isUpdating} 
               className="w-full h-11 bg-green-600 hover:bg-green-700 sm:w-auto sm:flex-none"
             >
-              {isUpdating ? (
+              {sending || job?.status === 'running' ? (
                 <RefreshCw className="w-4 h-4 animate-spin mr-2" />
               ) : (
-                <UploadCloud className="w-4 h-4 mr-2" />
+                <ArrowUpCircle className="w-4 h-4 mr-2" />
               )}
               Atualizar
             </Button>
           </div>
 
-          {updateStatus !== 'idle' && (
-            <div className="space-y-2 sm:space-y-3">
-              <div className="flex items-center justify-between text-xs sm:text-sm">
-                <div className="flex items-center gap-2">
-                  {updateStatus === 'success' ? (
-                    <CheckCircle className="w-4 h-4 text-green-500" />
-                  ) : updateStatus === 'error' ? (
-                    <XCircle className="w-4 h-4 text-red-500" />
-                  ) : null}
-                  <span className="font-medium">
-                    {updateStatus === 'success'
-                      ? 'Atualizacao concluida'
-                      : updateStatus === 'error'
-                        ? 'Atualizacao falhou'
-                        : updateStages[updateStageIndex]?.label}
-                  </span>
-                </div>
-                <span className="tabular-nums text-muted-foreground">{updateProgress}%</span>
-              </div>
-              <div className="h-2 overflow-hidden rounded-full bg-gray-200">
-                <div
-                  className={`h-full rounded-full transition-all duration-500 ${
-                    updateStatus === 'error' ? 'bg-red-500' : 'bg-green-600'
-                  }`}
-                  style={{ width: `${updateProgress}%` }}
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
-                {updateStages.map((stage, index) => (
-                  <div key={stage.label} className="flex items-center gap-1.5">
-                    <span
-                      className={`h-1.5 w-1.5 rounded-full flex-shrink-0 ${
-                        index <= updateStageIndex && updateStatus !== 'error'
-                          ? 'bg-green-600'
-                          : updateStatus === 'error' && index === updateStageIndex
-                            ? 'bg-red-500'
-                            : 'bg-gray-300'
-                      }`}
-                    />
-                    <span className="truncate">{stage.label}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+          <div className="space-y-2 text-sm text-gray-700">
+            {warning && <p role="alert" className="text-red-800">
+              {warning}. Tentando reconectar. Os dados anteriores podem estar desatualizados.
+            </p>}
+            <p role="status" className={warning || job?.status === 'error' || job?.status === 'interrupted' ? 'font-semibold text-red-800' : undefined}>{sending ? 'Enviando solicitação…' : job ? labels[job.status] : 'Consultando a VPS…'}</p>
+            {job?.startedAt && <p className="text-xs text-muted-foreground">
+              Início em {new Date(job.startedAt).toLocaleString('pt-BR')}
+              {job.exitCode != null && ` · Saída ${job.exitCode}`}
+            </p>}
+            {lastStage && <p className="break-all text-xs">Última etapa registrada · {lastStage}</p>}
+            {job?.output && <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-all rounded bg-muted p-3 text-xs">
+              {job.output}
+            </pre>}
+          </div>
         </form>
       </CardContent>
     </Card>
