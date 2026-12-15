@@ -32,7 +32,7 @@ function groupLogs(lines: string[]) {
   return groups;
 }
 
-export function ServerTerminal() {
+export function ServerTerminal({ canSendCommands }: { canSendCommands: boolean }) {
   const [logs, setLogs] = useState<string[]>([]);
   const [raw, setRaw] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
@@ -91,7 +91,7 @@ export function ServerTerminal() {
   }, [logs, raw]);
 
   const sendCommand = async (commandToSend: string) => {
-    if (isSending) return;
+    if (!canSendCommands || isSending) return;
     const trimmedCommand = commandToSend.trim();
 
     if (!trimmedCommand) {
@@ -148,10 +148,10 @@ export function ServerTerminal() {
           <div>
             <CardTitle className="flex items-center gap-2 text-base sm:text-lg">
               <Terminal className="w-4 h-4 sm:w-5 sm:h-5" />
-              Terminal
+              {canSendCommands ? 'Terminal' : 'Logs do Minecraft'}
             </CardTitle>
             <CardDescription className="text-xs sm:text-sm">
-              Saída do Minecraft · {autoRefresh ? 'leitura a cada 5 s' : 'leitura pausada'}
+              {canSendCommands ? 'Saída do Minecraft' : 'Somente leitura'} · {autoRefresh ? 'leitura a cada 5 s' : 'leitura pausada'}
             </CardDescription>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -190,25 +190,27 @@ export function ServerTerminal() {
       </CardHeader>
       <CardContent className="space-y-3 sm:space-y-4">
 
-        <div className="flex flex-wrap gap-1.5 sm:gap-2">
-          {quickCommands.map((quick) => {
-            const Icon = quick.icon;
+        {canSendCommands && (
+          <div className="flex flex-wrap gap-1.5 sm:gap-2">
+            {quickCommands.map((quick) => {
+              const Icon = quick.icon;
 
-            return (
-              <Button
-                key={quick.command}
-                variant="outline"
-                size="sm"
-                onClick={() => void sendCommand(quick.command)}
-                disabled={isSending}
-                className="flex items-center gap-1.5 h-8 text-xs"
-              >
-                <Icon className="w-3.5 h-3.5" />
-                {quick.label}
-              </Button>
-            );
-          })}
-        </div>
+              return (
+                <Button
+                  key={quick.command}
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void sendCommand(quick.command)}
+                  disabled={isSending}
+                  className="flex items-center gap-1.5 h-8 text-xs"
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  {quick.label}
+                </Button>
+              );
+            })}
+          </div>
+        )}
 
         {unavailable && <p className="stale text-sm" role="status">
           Console indisponível. {logs.length > 0 && 'Exibindo a última leitura. '}As métricas da VPS continuam abaixo.
@@ -233,28 +235,30 @@ export function ServerTerminal() {
             )}
           </div>
 
-          <form onSubmit={handleSubmit} className="border-t border-white/15 p-2.5 sm:p-3">
-            <div className="flex items-center gap-2">
-              <span className="font-mono text-xs sm:text-sm text-green-400">&gt;</span>
-              <Input
-                value={command}
-                onChange={(event) => setCommand(event.target.value)}
-                aria-label="Comando do Minecraft" placeholder={process.env.NEXT_PUBLIC_READ_ONLY === '1' ? 'Comandos desativados nesta prévia' : 'Digite um comando'}
-                disabled={isSending}
-                className="h-9 sm:h-10 flex-1 border-gray-700 bg-gray-950 font-mono text-xs sm:text-sm text-gray-100 placeholder:text-gray-500"
-              />
-              <Button type="submit" aria-label="Enviar comando" disabled={isSending} className="h-9 w-9 sm:h-10 sm:w-10 action-button flex-shrink-0">
-                {sending ? (
-                  <RefreshCw className="w-4 h-4 animate-spin" />
-                ) : (
-                  <Send className="w-4 h-4" />
-                )}
-              </Button>
-            </div>
-          </form>
+          {canSendCommands && (
+            <form onSubmit={handleSubmit} className="border-t border-white/15 p-2.5 sm:p-3">
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-xs sm:text-sm text-green-400">&gt;</span>
+                <Input
+                  value={command}
+                  onChange={(event) => setCommand(event.target.value)}
+                  aria-label="Comando do Minecraft" placeholder={process.env.NEXT_PUBLIC_READ_ONLY === '1' ? 'Comandos desativados nesta prévia' : 'Digite um comando'}
+                  disabled={isSending}
+                  className="h-9 sm:h-10 flex-1 border-gray-700 bg-gray-950 font-mono text-xs sm:text-sm text-gray-100 placeholder:text-gray-500"
+                />
+                <Button type="submit" aria-label="Enviar comando" disabled={isSending} className="h-9 w-9 sm:h-10 sm:w-10 action-button flex-shrink-0">
+                  {sending ? (
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Send className="w-4 h-4" />
+                  )}
+                </Button>
+              </div>
+            </form>
+          )}
         </div>
 
-        {commandHistory.length > 0 && (
+        {canSendCommands && commandHistory.length > 0 && (
           <div className="flex flex-wrap gap-1.5 sm:gap-2">
             {commandHistory.map((historyCommand) => (
               <Button

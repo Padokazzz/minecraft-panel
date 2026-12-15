@@ -316,15 +316,18 @@ export async function serverRoutes (fastify: FastifyInstance){
         preHandler: requirePermission('logs'),
     }, async (request: FastifyRequest, reply: FastifyReply) => {
         try {
-            const { lines = 50 } = request.query as { lines?: number };
+            const { lines = '50' } = request.query as { lines?: string };
+            if (typeof lines !== 'string' || !/^[1-9]\d{0,2}$/.test(lines) || Number(lines) > 500) {
+                return reply.code(400).send({ error: 'Informe de 1 a 500 linhas' });
+            }
             
             const result = await sshService.executeCommand(
-                `sudo -n -u ubuntu screen -S minecraft -p 0 -X hardcopy /tmp/mc_logs.txt && sudo -n -u ubuntu cat /tmp/mc_logs.txt | tail -n ${lines}`
+                `sudo -n -u ubuntu screen -S minecraft -p 0 -X hardcopy /tmp/mc_logs.txt && sudo -n -u ubuntu cat /tmp/mc_logs.txt | tail -n 500`
             );
             
             if (result.success) {
                 return reply.send({
-                    logs: result.output.split('\n').filter(line => line.trim()),
+                    logs: result.output.trimEnd().split('\n').slice(-Number(lines)).filter(line => line.trim()),
                 });
             }
             

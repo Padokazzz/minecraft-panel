@@ -23,7 +23,7 @@ export const hasPermission = (permission: string): boolean => {
 
     const permissions: Record<Role, string[]> = {
         admin: ['status', 'terminal', 'logs', 'update', 'players'],
-        operator: ['status', 'update', 'players'],
+        operator: ['status', 'logs', 'update', 'players'],
     };
 
     return permissions[role]?.includes(permission) || false;
