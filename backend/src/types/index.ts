@@ -11,7 +11,7 @@ export interface User {
 
 export const ROLE_PERMISSIONS: Record<Role, string[]> = {
     admin: ['status', 'terminal', 'logs', 'update', 'players'],
-    operator: ['status', 'update', 'players'],
+    operator: ['status', 'logs', 'update', 'players'],
 };
 
 export interface JWTPayload {

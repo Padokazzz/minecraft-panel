@@ -21,8 +21,9 @@ function subscribeRole(notify: () => void) {
 export default function DashboardPage() {
   const [selectedTab, setActiveTab] = useState<'overview' | 'terminal'>('overview');
   const role = useSyncExternalStore(subscribeRole, getUserRole, () => null);
-  const terminalAllowed = role && hasPermission('terminal');
-  const activeTab = terminalAllowed ? selectedTab : 'overview';
+  const logsAllowed = role && hasPermission('logs');
+  const canSendCommands = hasPermission('terminal');
+  const activeTab = logsAllowed ? selectedTab : 'overview';
   const router = useRouter();
 
   useEffect(() => {
@@ -44,7 +45,7 @@ export default function DashboardPage() {
 
   const tabs = [
     { id: 'overview' as const, label: 'Visão geral' },
-    ...(terminalAllowed ? [{ id: 'terminal' as const, label: 'Terminal' }] : []),
+    ...(logsAllowed ? [{ id: 'terminal' as const, label: canSendCommands ? 'Terminal' : 'Logs' }] : []),
   ];
 
   return (
@@ -52,7 +53,7 @@ export default function DashboardPage() {
       <header className="mast">
         <div className="shell mast-inner">
           <div className="wordmark">Bedrock</div>
-          {terminalAllowed && <nav aria-label="Painel">
+          {logsAllowed && <nav aria-label="Painel">
             {tabs.map(({ id, label }) => (
               <button key={id} aria-pressed={activeTab === id} onClick={() => setActiveTab(id)}>
                 {label}
@@ -70,7 +71,7 @@ export default function DashboardPage() {
       <main className="shell">
         {role && hasPermission('status') && <>
           <ServerStatus />
-          {activeTab === 'terminal' && <ServerTerminal />}
+          {activeTab === 'terminal' && <ServerTerminal canSendCommands={canSendCommands} />}
           <VpsMonitor compact={activeTab === 'terminal'} />
           {hasPermission('update') && <ServerUpdate />}
         </>}
