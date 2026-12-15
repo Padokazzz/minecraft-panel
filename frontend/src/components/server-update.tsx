@@ -91,7 +91,7 @@ export function ServerUpdate() {
             <Button 
               type="submit" 
               disabled={isUpdating} 
-              className="w-full h-11 bg-green-600 hover:bg-green-700 sm:w-auto sm:flex-none"
+              className="w-full h-11 action-button sm:w-auto sm:flex-none"
             >
               {sending || job?.status === 'running' ? (
                 <RefreshCw className="w-4 h-4 animate-spin mr-2" />
@@ -102,11 +102,11 @@ export function ServerUpdate() {
             </Button>
           </div>
 
-          <div className="space-y-2 text-sm text-gray-700">
-            {warning && <p role="alert" className="text-red-800">
+          <div className="space-y-2 text-sm text-[var(--subtle)]">
+            {warning && <p role="alert" className="text-[var(--danger)]">
               {warning}. Tentando reconectar. Os dados anteriores podem estar desatualizados.
             </p>}
-            <p role="status" className={warning || job?.status === 'error' || job?.status === 'interrupted' ? 'font-semibold text-red-800' : undefined}>{sending ? 'Enviando solicitação…' : job ? labels[job.status] : 'Consultando a VPS…'}</p>
+            <p role="status" className={warning || job?.status === 'error' || job?.status === 'interrupted' ? 'font-semibold text-[var(--danger)]' : undefined}>{sending ? 'Enviando solicitação…' : job ? labels[job.status] : 'Consultando a VPS…'}</p>
             {job?.startedAt && <p className="text-xs text-muted-foreground">
               Início em {new Date(job.startedAt).toLocaleString('pt-BR')}
               {job.exitCode != null && ` · Saída ${job.exitCode}`}
