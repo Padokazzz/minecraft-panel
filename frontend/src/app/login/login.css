@@ -1,0 +1,30 @@
+.sign-in {
+  display:grid;
+  place-items:center;
+  min-height:100svh;
+  padding:24px 16px;
+  background:var(--canvas);
+  color:var(--ink);
+}
+.sign-in section {
+  width:min(100%,416px);
+  border-radius:16px;
+  overflow:hidden;
+  background:var(--card);
+  box-shadow:0 1px 2px #1c3f2512,0 16px 50px #223b1c0c;
+  border:1px solid var(--rule);
+}
+.sign-in header {
+  padding:25px 30px;
+  min-height:154px;
+  background:var(--sky);
+  position:relative;
+}
+.credentials {padding:28px clamp(22px,6vw,34px) 34px}
+.credentials h1 {font-size:22px;font-weight:650;letter-spacing:-.7px;margin-bottom:24px}
+.credentials input {font-size:16px}
+.credentials button {margin-top:8px;cursor:pointer}
+.credentials input { border-color:#84968d }
+.sign-in .wordmark { position:relative; width:fit-content }
+.sign-in .theme-button { position:absolute; top:19px; right:20px }
+.dark .sign-in section { box-shadow:0 22px 80px #0004 }

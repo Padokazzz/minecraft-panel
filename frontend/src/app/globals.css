@@ -49,6 +49,26 @@
 }
 
 :root {
+  --brand:#153e33;
+  --focus:#217358;
+  --canvas:#f6f7f2;
+  --ink:#1a3028;
+  --subtle:#52665c;
+  --rule:#dce2d9;
+  --green:#146346;
+  --sky:#ecf2e9;
+  --hover:#e8f1e9;
+  --action:#164f3d;
+  --action-text:#fff;
+  --danger:#9a401b;
+  --track:#eaf0ea;
+  --cpu:#137155;
+  --ram:#976012;
+  --rx:#2c6793;
+  --tx:#a45332;
+  --storage:#62796e;
+  --panel-shadow:0 2px 3px #17291904,0 6px 18px -12px #182c2117;
+
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -84,23 +104,43 @@
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
+  --brand:#e2f7e8;
+  --focus:#7be4b1;
+  --canvas:#0b1416;
+  --ink:#edf5f2;
+  --subtle:#acc0bb;
+  --rule:#2a3c3d;
+  --green:#80deb0;
+  --sky:#192e40;
+  --hover:#253c38;
+  --action:#91e0b6;
+  --action-text:#092f24;
+  --danger:#ffaf85;
+  --track:#30403f;
+  --cpu:#6adead;
+  --ram:#edbf76;
+  --rx:#85c7fb;
+  --tx:#fd9979;
+  --storage:#91b1ac;
+  --panel-shadow:0 5px 20px -12px #0009;
+
+  --background: var(--canvas);
+  --foreground: var(--ink);
+  --card: #131f21;
   --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
+  --popover: #19292b;
   --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
+  --primary: var(--action);
   --primary-foreground: oklch(0.205 0 0);
   --secondary: oklch(0.269 0 0);
   --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
+  --muted: #203132;
   --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
+  --accent: var(--hover);
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
+  --border: var(--rule);
+  --input: #46605b;
   --ring: oklch(0.556 0 0);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
@@ -127,4 +167,109 @@
   html {
     @apply font-sans;
   }
+}
+.wordmark {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  font-size:20px;
+  font-weight:720;
+  letter-spacing:-.8px;
+  color:var(--brand);
+}
+.wordmark::before {
+  content:"";
+  flex:none;
+  width:32px;
+  height:32px;
+  background:url('/pinheiro.svg') center/contain no-repeat;
+}
+:is(.dashboard,.sign-in) :is(button,summary,input,[tabindex]):focus-visible {
+  outline:3px solid var(--focus);
+  outline-offset:3px;
+}
+
+/* The same valley sits behind the sign-in and server headers. */
+.valley { position:absolute; bottom:0; right:0; width:100%; height:auto; pointer-events:none }
+.valley :is(.moon,.stars),.moon-icon,.dark .sun-icon,.dark .valley .sun { display:none }
+.dark .valley :is(.moon,.stars),.dark .moon-icon { display:block }
+.dark .valley .terrain { filter:brightness(.56) hue-rotate(41deg) saturate(1.25) }
+.dark .valley .clouds { opacity:.09 }
+.dark .valley .smoke { opacity:.35 }
+.dark .valley .moon { filter:drop-shadow(0 0 6px #fbeaba85) }
+.dark .valley .windows { fill:#ffcd70; filter:drop-shadow(0 0 3px #ffae34) }
+.dark .wordmark::before { box-shadow:0 0 0 1px #8fd1a326; border-radius:6px }
+
+.theme-button {
+  display:grid;
+  place-items:center;
+  width:38px;
+  height:38px;
+  background:transparent;
+  border-radius:9px;
+  cursor:pointer;
+  color:var(--brand);
+}
+.theme-button:hover,.theme-button[data-state=open] { background:var(--hover) }
+.theme-menu {
+  z-index:50;
+  padding:6px;
+  min-width:210px;
+  border:1px solid var(--rule);
+  border-radius:13px;
+  background:var(--popover);
+  color:var(--ink);
+  box-shadow:0 14px 38px -12px #081c193d,0 3px 8px #081c190a;
+  transform-origin:var(--radix-dropdown-menu-content-transform-origin);
+}
+.theme-menu > :first-child { font-size:12px; font-weight:600; color:var(--subtle); padding:7px 11px }
+.theme-menu [role=menuitemradio] {
+  display:flex;
+  align-items:center;
+  gap:11px;
+  height:42px;
+  padding:0 11px;
+  font-size:14px;
+  cursor:pointer;
+  border-radius:8px;
+}
+.theme-menu [role=menuitemradio] span { margin-left:auto }
+.theme-menu [data-state=checked] { color:var(--green); font-weight:600 }
+.theme-menu [data-highlighted] { background:var(--hover); outline:none }
+.action-button { background:var(--action); color:var(--action-text); font-weight:600 }
+.action-button:enabled:hover { background:color-mix(in srgb,var(--action) 90%,var(--ink)) }
+.dark [data-slot=input] { color:var(--ink); border-color:#58736e }
+.dark [data-slot=input]::placeholder { color:#a2b8b3 }
+.dark [data-slot=card] { color:var(--ink) }
+
+@keyframes arrive {
+  from { opacity:0; transform:translateY(7px) }
+  to { opacity:1; transform:translateY(0) }
+}
+@keyframes float-clouds { to { transform:translateX(-12px) } }
+@keyframes chimney {
+  0% { transform:translate(-2px,2px); opacity:0 }
+  28%,60% { opacity:.55 }
+  100% { transform:translate(5px,-7px); opacity:0 }
+}
+@keyframes twinkle { to { opacity:.38 } }
+@keyframes glint { to { transform:translateX(4px); opacity:.55 } }
+@keyframes menu-open { from { transform:scale(.97); opacity:0 } }
+@media (prefers-reduced-motion:no-preference) {
+  .valley .clouds { animation:float-clouds 24s ease-in-out infinite alternate }
+  .valley .smoke { animation:chimney 5s steps(12) infinite }
+  .valley .ripples { animation:glint 4s steps(4) infinite alternate }
+  .valley .stars path:last-child { animation:twinkle 3s ease-in-out infinite alternate }
+  .theme-menu[data-state=open],.theme-button svg { animation:menu-open .18s ease-out }
+  .sign-in section,.world,.dashboard [data-slot=card] { animation:arrive .36s ease-out backwards }
+  .dashboard button,.sign-in button,.theme-menu [role=menuitemradio] {
+    transition:background-color .18s,color .18s,transform .18s;
+  }
+  :is(.dashboard,.sign-in) button:enabled:active { transform:scale(.97) }
+  .dashboard,.sign-in,.world,.sign-in header,.panel,.mast,.ranges,.sign-in section {
+    transition:background-color .25s,color .25s,border-color .25s,box-shadow .25s;
+  }
+}
+@media (prefers-reduced-motion:reduce) {
+  *,*::before,*::after { animation:none !important; transition:none !important; scroll-behavior:auto !important }
 }

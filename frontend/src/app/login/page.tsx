@@ -5,10 +5,12 @@ import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import './login.css';
+import { ThemeMenu } from '@/components/theme-menu';
+import { Valley } from '@/components/valley';
 import { apiClient } from '@/lib/api';
 import { toast } from 'sonner';
-import { MinecraftIcon } from '@/components/minecraft-icon';
+
 import { Loader2 } from 'lucide-react';
 
 export default function LoginPage() {
@@ -18,26 +20,26 @@ export default function LoginPage() {
     })
     const [isLoading, setIsLoading] = useState(false);
     const router = useRouter();
-    
+
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setIsLoading(true);
-        
+
         try {
             const response = await apiClient.login(formData);
 
             if(response.success) {
-                toast.success('Login realizado com sucesso!');
+
                 router.push('/dashboard');
             }else{
                 toast.error('Falha no login. Verifique suas credenciais.');
             }
-        } catch {
-            toast.error('Erro ao conectar com o servidor.');
+        } catch (error) {
+            toast.error(error instanceof Error && error.message === 'HTTP 401' ? 'Usuário ou senha incorretos.' : 'Não foi possível conectar ao painel.');
         } finally {
             setIsLoading(false);
         }
-        
+
     };
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -48,30 +50,22 @@ export default function LoginPage() {
     };
 
     return (
-        <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-green-900 via-green-800 to-emerald-900 p-4">
-            <Card className="w-full max-w-sm">
-                <CardHeader className='text-center space-y-3 pb-2'>
-                    <div className="flex justify-center">
-                        <MinecraftIcon className='w-14 h-14 sm:w-16 sm:h-16'/>
-                    </div>
-                    <div>
-                        <CardTitle className='text-xl sm:text-2xl font-bold text-green-800'>
-                            Minecraft Admin Panel
-                        </CardTitle>
-                        <CardDescription className="text-sm mt-1">
-                            Faca login para acessar o painel
-                        </CardDescription>
-                    </div>
-                </CardHeader>
-                <CardContent className="pt-2">
+        <main className="sign-in">
+          <section>
+            <header>
+              <Valley />
+              <ThemeMenu />
+              <div className="wordmark">Bedrock</div>
+            </header>
+            <div className="credentials">
+              <h1>Entrar no painel</h1>
                     <form onSubmit={handleSubmit} className='space-y-4'>
                         <div className='space-y-2'>
-                            <Label htmlFor="username" className="text-sm">Usuario</Label>
-                            <Input 
-                                id="username" 
-                                name="username" 
-                                type="text" 
-                                placeholder="Digite seu usuario"
+                            <Label htmlFor="username" className="text-sm">Usuário</Label>
+                            <Input
+                                id="username"
+                                name="username"
+                                type="text"
                                 value={formData.username}
                                 onChange={handleChange}
                                 required
@@ -81,11 +75,10 @@ export default function LoginPage() {
                         </div>
                         <div className='space-y-2'>
                             <Label htmlFor="password" className="text-sm">Senha</Label>
-                            <Input 
-                                id="password" 
-                                name="password" 
-                                type="password" 
-                                placeholder='Digite sua senha'
+                            <Input
+                                id="password"
+                                name="password"
+                                type="password"
                                 value={formData.password}
                                 onChange={handleChange}
                                 required
@@ -93,8 +86,8 @@ export default function LoginPage() {
                                 autoComplete="current-password"
                             />
                         </div>
-                        <Button type="submit" 
-                        className='w-full h-11 bg-green-600 hover:bg-green-700 text-base font-medium' 
+                        <Button type="submit"
+                        className='w-full h-11 action-button text-base font-medium'
                         disabled={isLoading}>
                             {isLoading ? (
                                 <>
@@ -104,8 +97,8 @@ export default function LoginPage() {
                             ) : 'Entrar'}
                         </Button>
                     </form>
-                </CardContent>
-            </Card>
-        </div>
-    )
+            </div>
+          </section>
+        </main>
+    );
 }
