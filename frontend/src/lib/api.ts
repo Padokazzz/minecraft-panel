@@ -14,6 +14,35 @@ function getApiBaseUrl(): string {
 
 const API_BASE_URL = getApiBaseUrl();
 
+export interface UpdateState {
+    status: 'idle' | 'running' | 'success' | 'error' | 'interrupted';
+    startedAt?: string;
+    exitCode?: number | null;
+    output?: string;
+}
+
+export interface VpsMetrics {
+    cores: number;
+    load: number[];
+    uptime: number;
+    memory: number;
+    available: number;
+    swap: number;
+    swapFree: number;
+    disk: number;
+    used: number;
+    free: number;
+    cpu: number | null;
+    ioWait: number | null;
+    download: number | null;
+    upload: number | null;
+}
+
+export interface VpsReport {
+    now: number;
+    history: { at: number; metrics: VpsMetrics | null }[];
+}
+
 class ApiClient {
     private baseURL: string;
 
@@ -40,7 +69,8 @@ class ApiClient {
         });
 
         if (!response.ok) {
-            throw new Error(`HTTP error! status: ${response.status}`);
+            const body = await response.json().catch(() => null);
+            throw new Error(body?.error || `HTTP ${response.status}`);
         }
 
         return response.json();
@@ -70,6 +100,12 @@ class ApiClient {
         }
     }
 
+    getVps() {
+        return this.request<VpsReport>('/api/server/vps', {
+            cache: 'no-store', signal: AbortSignal.timeout(8000),
+        });
+    }
+
     async getServerStatus(): Promise<ServerStatus> {
         return this.request<ServerStatus>('/api/server/status');
     }
@@ -85,8 +121,13 @@ class ApiClient {
         return this.request<{ logs: string[] }>(`/api/server/logs?lines=${lines}`).then(response => response.logs);
     }
 
-    async updateBedrock(updateUrl: string): Promise<CommandResult> {
-        return this.request<CommandResult>('/api/server/update', {
+    getUpdate() {
+        return this.request<UpdateState>('/api/server/update', { signal: AbortSignal.timeout(20000) });
+    }
+
+    async updateBedrock(updateUrl: string) {
+        return this.request<UpdateState>('/api/server/update', {
+            signal: AbortSignal.timeout(20000),
             method: 'POST',
             body: JSON.stringify({ updateUrl }),
         });

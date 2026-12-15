@@ -1,3 +1,5 @@
+import { createMonitor } from '@/services/vpsMonitor';
+import { updateCommand } from '@/services/updateJob';
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import jwt from 'jsonwebtoken';
 import { authenticateToken, requirePermission } from '@/middleware/auth';
@@ -5,12 +7,9 @@ import { sshService } from '@/services/sshService';
 import { logger } from '@/utils/logger';
 import { ServerStatus, Player, CommandResult, JWTPayload } from '@/types';
 
-function shellQuote(value: string): string {
-  return `'${value.replace(/'/g, `'\\''`)}'`;
-}
 
 function getBedrockManagerPath(): string {
-  return process.env.BEDROCK_MANAGER_PATH || '/home/ubuntu/bedrock_manager.sh';
+  return process.env.BEDROCK_MANAGER_PATH || '/home/ubuntu/minecraft/bedrock_manager.sh';
 }
 
 function getBedrockManagerBashPath(): string {
@@ -21,12 +20,8 @@ function validateBedrockUpdateUrl(updateUrl: string): string {
   const trimmedUrl = updateUrl.trim();
   const parsedUrl = new URL(trimmedUrl);
 
-  if (parsedUrl.protocol !== 'https:') {
-    throw new Error('A URL precisa usar HTTPS');
-  }
-
-  if (!parsedUrl.pathname.toLowerCase().endsWith('.zip')) {
-    throw new Error('A URL precisa apontar para um arquivo .zip');
+  if (!/^https:\/\/(www\.)?minecraft\.net\/bedrockdedicatedserver\/bin-linux\/bedrock-server-\d+\.\d+\.\d+\.\d+\.zip$/.test(trimmedUrl)) {
+    throw new Error('Link oficial do Bedrock Linux inválido');
   }
 
   return parsedUrl.toString();
@@ -90,14 +85,20 @@ function parseListOutput(output: string): { playerCount: number; maxPlayers: num
 
 async function getMinecraftStatus(): Promise<ServerStatus> {
   const screenResult = await sshService.executeCommand(
-    'sudo -n -u ubuntu screen -list'
+    `if pgrep -u ubuntu -x bedrock_server >/dev/null; then
+       echo running
+     elif [ "$?" = 1 ]; then
+       echo stopped
+     else exit 1; fi
+     sudo -n -u ubuntu cat /home/ubuntu/minecraft/.bedrock_version 2>/dev/null || true`
   );
 
   if (!screenResult.success) {
-    throw new Error(screenResult.error || 'Failed to check screen status');
+    throw new Error(screenResult.error || 'Failed to check Bedrock process');
   }
 
-  const isOnline = screenResult.output.includes('minecraft');
+  const [state, version = '—'] = screenResult.output.trim().split('\n');
+  const isOnline = state === 'running';
 
   if (!isOnline) {
     return {
@@ -107,7 +108,7 @@ async function getMinecraftStatus(): Promise<ServerStatus> {
         max: 20,
         list: []
       },
-      version: '1.20.1',
+      version,
       motd: 'Minecraft Server'
     };
   }
@@ -116,8 +117,9 @@ async function getMinecraftStatus(): Promise<ServerStatus> {
   let playerCount = 0;
   let maxPlayers = 20;
 
+  // Keep the command and carriage return in the same screen write.
   const listResult = await sshService.executeCommand(
-    "sudo -n -u ubuntu screen -S minecraft -p 0 -X stuff \"list\" && sudo -n -u ubuntu screen -S minecraft -p 0 -X stuff \"$(printf '\\r')\" && sleep 1 && sudo -n -u ubuntu screen -S minecraft -p 0 -X hardcopy /tmp/mc_list.txt && sudo -n -u ubuntu cat /tmp/mc_list.txt"
+    "sudo -n -u ubuntu screen -S minecraft -p 0 -X stuff \"list$(printf '\\r')\" && sleep 1 && sudo -n -u ubuntu screen -S minecraft -p 0 -X hardcopy /tmp/mc_list.txt && sudo -n -u ubuntu cat /tmp/mc_list.txt"
   );
 
   if (listResult.success) {
@@ -142,12 +144,20 @@ async function getMinecraftStatus(): Promise<ServerStatus> {
       max: maxPlayers,
       list: players
     },
-    version: '1.20.1',
+    version,
     motd: 'Minecraft Server'
   };
 }
 
 export async function serverRoutes (fastify: FastifyInstance){
+
+    const monitor = createMonitor();
+    let stopMonitor: (() => Promise<void>) | undefined;
+    fastify.addHook('onReady', async () => { stopMonitor = monitor.start(); });
+    fastify.addHook('onClose', async () => { await stopMonitor?.(); });
+    fastify.get('/vps', { preHandler: requirePermission('status') }, async (_, reply) => {
+        return reply.header('Cache-Control', 'no-store').send(monitor.snapshot());
+    });
 
     fastify.get('/status', {
         preHandler: requirePermission('status'),
@@ -261,45 +271,44 @@ export async function serverRoutes (fastify: FastifyInstance){
 
     })
 
+    async function queryUpdate(manager?: string[]) {
+        const result = await sshService.executeCommand(updateCommand(manager));
+        if (!result.success) throw new Error(result.error || 'SSH sem resposta');
+        return JSON.parse(result.output);
+    }
+
+    fastify.get('/update', {
+        preHandler: requirePermission('update')
+    }, async (_, reply) => {
+        reply.header('Cache-Control', 'no-store');
+        try {
+            return await queryUpdate();
+        } catch (error) {
+            logger.error('Update status unavailable', error);
+            return reply.code(503).send({ error: 'Sem retorno da VPS' });
+        }
+    });
+
     fastify.post('/update', {
         preHandler: requirePermission('update')
-    }, async (request: FastifyRequest, reply: FastifyReply) => {
+    }, async (request, reply) => {
+        let url: string;
         try {
-            const { updateUrl } = request.body as { updateUrl?: string };
-
-            if (!updateUrl) {
-                return reply.status(400).send({
-                    success: false,
-                    output: '',
-                    error: 'Link de atualização não informado',
-                });
+            url = validateBedrockUpdateUrl((request.body as { updateUrl: string }).updateUrl);
+        } catch {
+            return reply.code(400).send({ error: 'Use o link oficial do ZIP Linux do Minecraft com a versão' });
+        }
+        try {
+            const job = await queryUpdate(['sudo', '-n', '-u', 'ubuntu', getBedrockManagerBashPath(),
+                getBedrockManagerPath(), 'update', url]);
+            if (job.status === 'busy') {
+                return reply.code(409).send({ error: 'Já existe uma atualização em andamento' });
             }
-
-            const validatedUrl = validateBedrockUpdateUrl(updateUrl);
-            const managerPath = getBedrockManagerPath();
-            const bashPath = getBedrockManagerBashPath();
-            const result = await sshService.executeCommand(
-                `sudo -n -u ubuntu ${shellQuote(bashPath)} ${shellQuote(managerPath)} update ${shellQuote(validatedUrl)}`
-            );
-            const failureMessage = result.error || result.output || 'Falha ao iniciar atualização';
-
-            const response: CommandResult = {
-                success: result.success,
-                output: result.output || (result.success ? 'Atualização iniciada com sucesso' : failureMessage),
-                error: result.success ? undefined : failureMessage,
-            };
-
-            logger.info(`Bedrock update requested by ${request.user?.username}: ${validatedUrl}`);
-            return reply.send(response);
+            logger.info(`Bedrock update ${job.id} requested by ${request.user?.username}`);
+            return reply.code(202).send(job);
         } catch (error) {
-            const message = error instanceof Error ? error.message : 'Erro ao iniciar atualização';
-
-            logger.error('Error starting bedrock update:', error);
-            return reply.status(400).send({
-                success: false,
-                output: '',
-                error: message,
-            });
+            logger.error('Update launch unconfirmed', error);
+            return reply.code(503).send({ error: 'Início não confirmado. Confira o registro antes de repetir.' });
         }
     });
 

@@ -27,7 +27,7 @@ export function ServerStatus() {
       const status = await apiClient.getServerStatus();
       setServerStatus(status);
     } catch (error) {
-      toast.error('Erro ao buscar status do servidor');
+      setServerStatus(null);
       console.error('Error fetching server status:', error);
     } finally {
       setIsLoading(false);
@@ -40,9 +40,9 @@ export function ServerStatus() {
     let reconnectTimeout: NodeJS.Timeout | null = null;
     let shouldReconnect = true;
 
-    const fetchInitialStatus = async () => {
-      await fetchServerStatus();
-    };
+    // The websocket sends an immediate snapshot. Only fall back to HTTP
+    // when that first snapshot does not arrive.
+    const fallback = setTimeout(() => void fetchServerStatus(), 8000);
 
     const connectWebSocket = () => {
       socket = new WebSocket(getServerStatusWebSocketUrl());
@@ -52,12 +52,14 @@ export function ServerStatus() {
           const message = JSON.parse(event.data);
 
           if (message.type === 'server-status') {
+            clearTimeout(fallback);
             setServerStatus(message.data);
             setIsLoading(false);
           }
 
           if (message.type === 'error') {
-            console.error('WebSocket status error:', message.message);
+            setServerStatus(null);
+            setIsLoading(false);
           }
         } catch (error) {
           console.error('Invalid WebSocket message:', error);
@@ -69,11 +71,14 @@ export function ServerStatus() {
       };
 
       socket.onclose = (event) => {
+        if (shouldReconnect) setServerStatus(null);
         console.warn(`WebSocket closed: ${event.code} ${event.reason || 'sem motivo informado'}`);
 
         if (event.code === 1008) {
           shouldReconnect = false;
-          toast.error('Sessao do tempo real invalida. Faca login novamente.');
+          clearTimeout(fallback);
+          setIsLoading(false);
+          toast.error('Sessão expirada. Entre novamente.');
           return;
         }
 
@@ -83,11 +88,11 @@ export function ServerStatus() {
       };
     };
 
-    fetchInitialStatus();
     connectWebSocket();
 
     return () => {
       shouldReconnect = false;
+      clearTimeout(fallback);
 
       if (reconnectTimeout) {
         clearTimeout(reconnectTimeout);
