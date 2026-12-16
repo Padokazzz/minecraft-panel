@@ -36,3 +36,9 @@ A API inicia uma conexão SSH separada para cada processo do backend. A cada 10 
 Os intervalos de consulta do painel são 10, 30 e 60 minutos. A RAM usada desconta MemAvailable. O disco corresponde ao volume que contém /home. A rede soma as interfaces exceto loopback, o que pode contar tráfego de interfaces virtuais mais de uma vez. CPU e taxas de rede usam diferenças entre amostras consecutivas. A primeira coleta após uma falha ou reinício não tem taxas.
 
 O histórico fica na memória de cada processo por até uma hora. Reiniciar a API limpa o histórico. Falta de leitura pode indicar problema de SSH, credenciais, rede ou coleta. O estado do Minecraft se baseia no processo bedrock_server, sem garantir que jogadores consigam entrar.
+
+## Backup e Drive em 16/12/2026
+
+A criação e leitura completa do arquivo local continuam obrigatórias. O envio usa timeout de 120 segundos, com até 5 segundos para encerramento forçado. O painel mostra as estatísticas do rclone no log da atualização a cada 5 segundos quando disponíveis. Saída zero do update pode incluir aviso de envio pendente.
+
+Cada arquivo validado recebe um marcador .pending, removido após o envio. A cada backup agendado (6 horas), o gerenciador tenta também o pendente anterior mais antigo, um por execução. O resultado fica em ~/bedrock_manager.log. A retenção de 14 arquivos locais inclui pendentes, com aviso antes da remoção. A limpeza remota de arquivos com mais de 15 dias roda apenas após envio bem-sucedido do novo backup agendado.

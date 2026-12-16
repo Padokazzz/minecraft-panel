@@ -12,7 +12,16 @@ cp /bin/true minecraft/bedrock_server
 sed 's|^LOCK_FILE=.*|LOCK_FILE="$HOME/lock"|' "$1" > minecraft/bedrock_manager.sh
 cat > mocks <<'MOCK'
 screen() { :; }
-rclone() { :; }
+timeout() {
+  [[ "$1" == -k && "$2" == 5s && "$4" == rclone ]] || exit 99
+  echo "$3 $5 $6" >> "$HOME/cloud"
+  echo "NOTICE: 48 MiB / 96 MiB, 50%"
+  case "$MODE" in
+    quota) echo RATE_LIMIT_EXCEEDED; return 1 ;;
+    slow) return 124 ;;
+  esac
+  return 0
+}
 curl() {
   if [[ "$MODE" == invalid ]]; then echo invalid > "${!#}"; return; fi
   python3 - "${!#}" <<'PY'
@@ -38,12 +47,28 @@ run auto
 run same "$url-1.26.20.5.zip"
 if run older "$url-1.26.9.8.zip"; then exit 1; fi
 if run invalid "$url-1.26.100.1.zip"; then exit 1; fi
+mv minecraft/worlds minecraft/missing
+if run broken "$url-1.26.100.1.zip"; then exit 1; fi
+mv minecraft/missing minecraft/worlds
+test ! -e cloud
 test ! -e events
 if run fail "$url-1.26.100.1.zip"; then exit 1; fi
 test "$(cat minecraft/.bedrock_version)" = 1.26.20.5
 cmp minecraft/bedrock_server /bin/true
 test "$(grep -c start events)" = 2
-run ok "$url-1.26.100.1.zip"
+sleep 1
+run quota "$url-1.26.100.1.zip"
+grep -q "Drive: limite" bedrock_manager.log
+grep -q "Drive: .*50%" bedrock_manager.log
+pending=(minecraft-backups/*.pending)
+test -f "${pending[0]}"
+sleep 1
+MODE=ok bash minecraft/bedrock_manager.sh backup
+test ! -e "${pending[0]}"
+grep -Fq "120s copy $HOME/${pending[0]%.pending}" cloud
+sleep 1
+MODE=slow bash minecraft/bedrock_manager.sh backup
+grep -q "Drive pendente (código 124)" bedrock_manager.log
 test "$(cat minecraft/.bedrock_version)" = 1.26.100.1
 test "$(cat minecraft/worlds/test)" = world
 test ! -s minecraft/permissions.json
