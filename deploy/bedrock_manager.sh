@@ -111,22 +111,55 @@ make_backup() {
   tar -tzf "$backup_file.partial" >/dev/null
   mv "$backup_file.partial" "$backup_file"
 
-  log "Backup concluído."
+  log "Backup local validado: $(du -h "$backup_file" | awk '{print $1}')."
+  latest_backup="$backup_file"
+  touch "$backup_file.pending"
+  upload_backup "$backup_file"
+}
 
-  log "Enviando backup para o Google Drive..."
+upload_backup() {
+  local file="$1" line code
+  log "Enviando ${file##*/} ao Google Drive (limite de 120 s)..."
+  if timeout -k 5s 120s rclone copy "$file" Drive:minecraft-backups \
+      --retries 1 --low-level-retries 2 --stats 5s --stats-one-line --stats-log-level NOTICE 2>&1 |
+      while IFS= read -r line; do
+        case "$line" in
+          *rateLimitExceeded*|*RATE_LIMIT_EXCEEDED*|*"Quota exceeded"*) log "Drive: limite de requisições atingido." ;;
+          *%*) log "Drive: $line" ;;
+        esac
+      done; then
+    rm -f -- "$file.pending"
+    log "Backup enviado para a nuvem."
+  else
+    code=$?
+    log "AVISO: Drive pendente (código $code). Backup local preservado. Nova tentativa em backup agendado."
+  fi
+}
 
-  rclone copy "$backup_file" Drive:minecraft-backups
-
-  log "Backup enviado para a nuvem."
-
-  rclone delete Drive:minecraft-backups --min-age 15d
+maintain_cloud() {
+  local marker
+  # Retry one earlier archive per scheduled run, never the one just created.
+  for marker in "$BACKUP_DIR"/minecraft-backup-*.tar.gz.pending; do
+    [[ -f "$marker" && -f "${marker%.pending}" && "${marker%.pending}" != "$latest_backup" ]] || continue
+    upload_backup "${marker%.pending}"
+    break
+  done
+  if [[ ! -e "$latest_backup.pending" ]]; then
+    timeout -k 5s 60s rclone delete Drive:minecraft-backups --min-age 15d --retries 1 ||
+      log "AVISO: limpeza do Drive adiada."
+  fi
 }
 
 prune_backups() {
-  log "Removendo backups antigos..."
-  ls -1dt "$BACKUP_DIR"/minecraft-backup-*.tar.gz 2>/dev/null \
-    | tail -n +"$((KEEP_BACKUPS + 1))" \
-    | xargs -r rm -f
+  local file count=0
+  # Names sort chronologically. Keep the newest 14, including pending uploads.
+  local files=("$BACKUP_DIR"/minecraft-backup-*.tar.gz)
+  for file in "${files[@]}"; do
+    if (( ++count <= ${#files[@]} - KEEP_BACKUPS )); then
+      [[ ! -f "$file.pending" ]] || log "AVISO: retenção local expirou para ${file##*/} sem confirmação do Drive."
+      rm -f -- "$file" "$file.pending"
+    fi
+  done
 }
 
 start_server() {
@@ -379,7 +412,11 @@ update_if_needed() {
   verify_game
   rm "$SERVER_DIR/.pending-update"
   needs_recovery=no
-  log "Update concluído com sucesso: $remote_version."
+  if [[ -f "$latest_backup.pending" ]]; then
+    log "Update concluído com sucesso: $remote_version. Backup local validado, envio ao Drive pendente."
+  else
+    log "Update concluído com sucesso: $remote_version."
+  fi
 }
 
 watchdog() {
@@ -435,6 +472,7 @@ fi
 case "${1:-}" in
   backup)
     make_backup
+    maintain_cloud
     prune_backups
     ;;
   update)
